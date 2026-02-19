@@ -1,0 +1,12 @@
+{
+  "trades": [],
+  "portfolio": {
+    "totalValue": 10000.00,
+    "dailyPnL": 0.00,
+    "openPositions": 0,
+    "winRate": 0,
+    "totalReturn": 0.00
+  },
+  "signals": [],
+  "lastUpdate": "2026-02-19T16:00:00Z"
+}

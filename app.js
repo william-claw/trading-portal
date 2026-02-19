@@ -5,6 +5,9 @@ const PORTAL_CONFIG = {
   wsEndpoint: 'wss://ws.polymarket.com'
 };
 
+// Chart instance
+let pnlChart = null;
+
 // State
 let positions = [];
 let trades = [];
@@ -75,28 +78,39 @@ function startRealtimeUpdates() {
   updateTimestamp();
 }
 
-// Simulate market updates (will be replaced with real data)
-function simulateMarketUpdates() {
-  // Random small P&L changes
-  const change = (Math.random() - 0.5) * 10;
-  portfolio.totalValue += change;
-  portfolio.dailyPnL += change;
-  
-  // Randomly add signals
-  if (Math.random() < 0.1) { // 10% chance every 5s
-    const signals = ['BUY', 'SELL', 'HOLD'];
-    const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'POLY/USDC'];
-    
-    addSignal({
-      market: markets[Math.floor(Math.random() * markets.length)],
-      signal: signals[Math.floor(Math.random() * signals.length)],
-      confidence: 0.6 + Math.random() * 0.35,
-      reason: 'Analyse Gemini AI — Pattern technique détecté',
-      time: new Date()
-    });
+// Load real data from William Trading
+async function loadRealData() {
+  try {
+    // Try to fetch from the data endpoint (william-trading will push here)
+    const response = await fetch('data/trades.json?t=' + Date.now());
+    if (response.ok) {
+      const data = await response.json();
+      trades = data.trades || [];
+      portfolio = data.portfolio || portfolio;
+      signals = data.signals || signals;
+      
+      renderTrades();
+      updatePortfolio();
+      renderSignals();
+      updateChart();
+    }
+  } catch (e) {
+    // Silent fail - will retry next poll
+    console.log('Waiting for William Trading data...');
   }
+}
+
+// Real-time updates
+function startRealtimeUpdates() {
+  // Load real data every 5 seconds
+  setInterval(() => {
+    updateTimestamp();
+    loadRealData();
+  }, PORTAL_CONFIG.refreshInterval);
   
-  updatePortfolio();
+  updateTimestamp();
+  loadRealData();
+  initChart();
 }
 
 // Add new signal
@@ -177,6 +191,102 @@ function refreshData() {
     reason: 'Marché stable — Attente de confirmation',
     time: new Date()
   });
+}
+
+// Chart.js init
+function initChart() {
+  const ctx = document.getElementById('pnlChart');
+  if (!ctx) return;
+  
+  pnlChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'P&L Cumulé ($)',
+        data: [],
+        borderColor: '#22c55e',
+        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: { color: '#94a3b8' }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b' },
+          grid: { color: '#334155' }
+        },
+        y: {
+          ticks: { 
+            color: '#64748b',
+            callback: (val) => '$' + val.toFixed(0)
+          },
+          grid: { color: '#334155' }
+        }
+      }
+    }
+  });
+}
+
+// Update chart with trade data
+function updateChart() {
+  if (!pnlChart || trades.length === 0) return;
+  
+  let cumulativePnl = 0;
+  const labels = [];
+  const data = [];
+  
+  trades.forEach((trade, i) => {
+    const pnl = trade.exitPrice ? (trade.exitPrice - trade.entryPrice) * trade.amount : 0;
+    cumulativePnl += pnl;
+    labels.push(new Date(trade.timestamp).toLocaleDateString('fr-FR'));
+    data.push(cumulativePnl);
+  });
+  
+  pnlChart.data.labels = labels;
+  pnlChart.data.datasets[0].data = data;
+  pnlChart.update();
+}
+
+// Render trades table
+function renderTrades() {
+  const tbody = document.getElementById('positions-body');
+  const empty = document.getElementById('positions-empty');
+  
+  if (trades.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  
+  empty.style.display = 'none';
+  
+  tbody.innerHTML = trades.map(t => {
+    const pnl = t.pnl || ((t.exitPrice || t.currentPrice) - t.entryPrice) * t.amount;
+    const pnlClass = pnl >= 0 ? 'positive' : 'negative';
+    const status = t.closed ? 'Fermée' : 'Ouverte';
+    
+    return `
+      <tr>
+        <td>${t.market}</td>
+        <td>${t.type}</td>
+        <td>${t.amount}</td>
+        <td>$${t.entryPrice.toFixed(4)}</td>
+        <td>$${(t.exitPrice || t.currentPrice || t.entryPrice).toFixed(4)}</td>
+        <td class="${pnlClass}">${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}</td>
+        <td>${status}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 // Toast notification

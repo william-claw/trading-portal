@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>William Trading — Portail Temps Réel</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
   <div class="container">
@@ -31,7 +32,10 @@
 
     <!-- Portfolio Overview -->
     <section class="portfolio-section">
-      <h2>💼 Portfolio</h2>
+      <h2>📈 Performance & Portfolio</h2>
+      <div class="chart-container">
+        <canvas id="pnlChart" height="250"></canvas>
+      </div>
       <div class="portfolio-grid">
         <div class="stat-card">
           <div class="stat-label">Valeur Totale</div>
